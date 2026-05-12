@@ -1,3 +1,38 @@
+import os as _os
+
+
+if _os.environ.get("WLKIT_WHISPER_BACKEND") == "custom":
+    import sys as _sys
+    import importlib as _importlib
+    import pkgutil as _pkgutil
+
+    try:
+        from whisperlivekit import whisper as _bundled
+
+        _allowed = {_info.name for _info in _pkgutil.iter_modules(_bundled.__path__) if not _info.name.startswith("_")}
+
+        _custom = _importlib.import_module("wlk_whisper_custom")
+        _sys.modules["whisperlivekit.whisper"] = _custom
+
+        # ★ 新增這行：讓 whisperlivekit.whisper 屬性訪問也能拿到 custom
+        import whisperlivekit as _wlk_pkg
+
+        _wlk_pkg.whisper = _custom
+
+        for _info in _pkgutil.iter_modules(_custom.__path__):
+            if _info.name.startswith("_") or _info.name not in _allowed:
+                continue
+            _sub = _importlib.import_module(f"wlk_whisper_custom.{_info.name}")
+            _sys.modules[f"whisperlivekit.whisper.{_info.name}"] = _sub
+
+            if _info.ispkg:
+                for _sub_info in _pkgutil.iter_modules(_sub.__path__):
+                    if _sub_info.name.startswith("_"):
+                        continue
+                    _sub2 = _importlib.import_module(f"wlk_whisper_custom.{_info.name}.{_sub_info.name}")
+                    _sys.modules[f"whisperlivekit.whisper.{_info.name}.{_sub_info.name}"] = _sub2
+    except ImportError:
+        pass
 from .audio_processor import AudioProcessor
 from .config import WhisperLiveKitConfig
 from .core import TranscriptionEngine
